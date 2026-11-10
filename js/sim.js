@@ -1,4 +1,4 @@
-// HUCK - quick sim for games you don't play
+// UF26 - quick sim for games you don't play
 import { teamOvr, rand } from './data.js';
 
 function wpick(list, w) {

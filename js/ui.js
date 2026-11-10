@@ -1,4 +1,4 @@
-// HUCK - shared UI helpers: card HTML, logos, stars, modal, toast
+// UF26 - shared UI helpers: card HTML, logos, stars, modal, toast
 import { STAR_COLOR, STAR_LABEL, POS, STAT_KEYS, fullName } from './data.js';
 import { portrait } from './model.js';
 

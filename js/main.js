@@ -1,22 +1,23 @@
-// HUCK - app shell + screens
+// UF26 - app shell + screens
 import { load, save, S, card as getCard, addCards, removeCard, myTeamObj, addCoins, lineupCards, fillLineup, reset } from './store.js';
 import { PACKS, openPack, STAR_LABEL, STAR_COLOR, STAT_KEYS, STAT_NAMES, POS, STARUP_COST, starUp, cardValue, genTeam, DIFFS, teamOvr, fullName } from './data.js';
 import { cardHTML, starsHTML, logoSVG, LOGO_IDS, coinHTML, toast, modal, h, fmt, timeLeft } from './ui.js';
 import { tickMarket, placeBid, buyNow, listCard, nextBidAmt } from './market.js';
 import { createLeague, teamById, standings, myGame, finishWeek, recordGame, newSeason, currentPlayoffGames, seasonPrize } from './league.js';
-import { teamPhoto } from './model.js';
+import { startMenuBg } from './menu.js';
 
 load();
 const app = document.getElementById('app');
 const gameEl = document.getElementById('game');
-let route = 'home', sub = {};
+let route = 'home', sub = {}, stopMenu = null;
 
 const NAV = [['home', 'HOME'], ['play', 'PLAY'], ['league', 'LEAGUE'], ['packs', 'PACKS'], ['team', 'MY TEAM'], ['cards', 'CARDS'], ['market', 'AUCTION']];
 function go(r, s = {}) { if (r !== route) document.querySelectorAll('.modal,.reveal').forEach((m) => m.remove()); route = r; sub = s; render(); app.scrollTop = 0; }
 window.addEventListener('hashchange', () => { const r = location.hash.slice(2) || 'home'; if (r !== route && NAV.some((n) => n[0] === r)) go(r); });
 
+const WORDMARK = (size = 30) => `<span class="wm" style="font-size:${size}px">UF<b>26</b></span>`;
 function shell(inner) {
-  return `<div class="top"><div class="in"><div class="brand" data-go="home">${logoSVG({ logo: 'disc', c1: '#f2c14e', c2: '#d7263d' }, 30)}<span>HU<i>CK</i></span></div>
+  return `<div class="top"><div class="in"><div class="brand" data-go="home">${WORDMARK(30)}</div>
     <div class="coins"><span class="coin"></span><span id="coinv">${fmt(S.coins)}</span></div></div>
     <div class="nav">${NAV.map(([k, l]) => `<button data-go="${k}" class="${route === k ? 'on' : ''}"><span>${l}</span></button>`).join('')}</div></div>
     <div class="wrapc">${inner}</div>`;
@@ -25,35 +26,45 @@ function bindGo(root) { root.querySelectorAll('[data-go]').forEach((b) => b.addE
 function updCoins() { const c = document.getElementById('coinv'); if (c) c.textContent = fmt(S.coins); }
 
 function render() {
+  if (stopMenu) { stopMenu(); stopMenu = null; }
   const fn = SCREENS[route] || SCREENS.home;
-  app.innerHTML = shell(fn());
+  app.innerHTML = route === 'home' ? fn() : shell(fn());
+  app.classList.toggle('home', route === 'home');
   bindGo(app);
   (AFTER[route] || (() => {}))();
 }
 const SCREENS = {}, AFTER = {};
 
-// ---------------- HOME ----------------
+// ---------------- HOME (main menu) ----------------
 SCREENS.home = () => {
-  const L = S.league, mine = myTeamObj();
-  return `<div class="hero" id="hero"><div class="txt"><div class="pill" style="background:var(--gold);color:#111">ULTIMATE FRISBEE</div>
-    <h1>HU<b>CK</b></h1><div class="muted" style="max-width:420px;margin-top:6px">${h(mine.name)} &middot; team rating ${teamOvr(mine.roster, 10)} &middot; ${S.record.w}-${S.record.l}</div>
-    <div class="row" style="margin-top:12px"><button class="btn" data-go="play">QUICK GAME</button><button class="btn ghost" data-go="league">${L ? 'MY LEAGUE' : 'START A LEAGUE'}</button></div></div></div>
-    <div class="grid tiles">
-      ${tile('play', 'PLAY NOW', '3v3 all the way up to 10v10. Pick the size, the opponent and go.')}
-      ${tile('league', 'LEAGUE', L ? `${h(L.name)} - Season ${L.season}` : 'Start a league, play a season, win the title.')}
-      ${tile('packs', 'PACKS', 'Pull new players. 0 to 5 stars. Legends glow.')}
-      ${tile('team', 'MY TEAM', 'Name, colors, logo and your starting lineup.')}
-      ${tile('cards', 'CARDS', `${S.cards.length} players. Star them up.`)}
-      ${tile('market', 'AUCTION HOUSE', 'Bid on players or sell yours.')}
-    </div>`;
+  const L = S.league, mine = myTeamObj(), best = [...S.cards].sort((a, b) => b.ovr - a.ovr)[0];
+  const lg = L ? (L.done ? 'Season ' + L.season + ' is over' : L.playoffs ? 'Playoffs' : 'Week ' + (L.week + 1) + ' of ' + L.weeks.length) : 'Start a season';
+  const mi = (k, t, d, cls = '') => `<button class="mi ${cls}" data-go="${k}"><span class="t">${t}</span><span class="d">${d}</span><svg class="ar" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>`;
+  return `<div class="menu">
+    <div class="mbg" id="mbg"></div><div class="mshade"></div>
+    <div class="mtop"><div class="coins"><span class="coin"></span><span id="coinv">${fmt(S.coins)}</span></div></div>
+    <div class="mleft">
+      <div class="wordmark">${WORDMARK(110)}<small>ULTIMATE FRISBEE</small></div>
+      <nav class="mnav">
+        ${mi('play', 'PLAY NOW', '3v3 up to 10v10', 'big')}
+        ${mi('league', 'LEAGUE', L ? h(L.name) + ' &middot; ' + lg : lg)}
+        <div class="mgroup">ULTIMATE TEAM</div>
+        ${mi('packs', 'PACKS', 'Pull 0 to 5 star players')}
+        ${mi('team', 'MY TEAM', h(mine.name) + ' &middot; lineup and colors')}
+        ${mi('cards', 'CARDS', S.cards.length + ' players &middot; star them up')}
+        ${mi('market', 'AUCTION HOUSE', 'Bid, buy and sell')}
+      </nav>
+    </div>
+    <div class="mright">
+      <div class="mteam">${logoSVG(mine, 56)}<div><div class="nm">${h(mine.name).toUpperCase()}</div><div class="muted">OVR ${teamOvr(mine.roster, 7)} &middot; ${S.record.w}-${S.record.l}</div></div></div>
+      ${best ? `<div class="mbest"><div class="lbl">TOP PLAYER</div>${cardHTML(best, mine)}</div>` : ''}
+    </div>
+  </div>`;
 };
-const tile = (k, t, p) => `<div class="tile" data-go="${k}"><h3>${t}</h3><p>${p}</p></div>`;
 AFTER.home = () => {
-  const hero = document.getElementById('hero');
-  try {
-    const url = teamPhoto(lineupCards().slice(0, 5), myTeamObj(), 1100, 420);
-    if (url) { const im = document.createElement('img'); im.className = 'bg'; im.src = url; hero.prepend(im); }
-  } catch (e) { console.warn(e); }
+  const el = document.getElementById('mbg');
+  requestAnimationFrame(() => { if (route === 'home' && el.isConnected) stopMenu = startMenuBg(el, myTeamObj(), lineupCards(), S.settings.quality); });
+  const bc = app.querySelector('.mbest .pc'); if (bc) bc.onclick = () => cardModal(getCard(bc.dataset.id));
 };
 
 // ---------------- PLAY (quick game) ----------------
@@ -334,7 +345,7 @@ SCREENS.league = () => {
   const L = S.league;
   if (!L || sub.create) return `<h1>START A LEAGUE</h1><div class="sub">Pick the rules. Every other team is run by the computer. Play your games, sim the rest.</div>
     <div class="panel grid" style="gap:14px;max-width:560px">
-      <label class="f">LEAGUE NAME <input type="text" id="ln" maxlength="26" value="${h(L ? L.name : 'Summer Huck League')}"></label>
+      <label class="f">LEAGUE NAME <input type="text" id="ln" maxlength="26" value="${h(L ? L.name : 'UF26 League')}"></label>
       <div class="row" style="gap:14px">
       <label class="f">TEAMS <select id="lt">${[4, 6, 8, 10, 12].map((x) => `<option ${x === 8 ? 'selected' : ''}>${x}</option>`).join('')}</select></label>
       <label class="f">TEAM SIZE <select id="ls">${[3, 4, 5, 6, 7, 8, 9, 10].map((x) => `<option value="${x}" ${x === 5 ? 'selected' : ''}>${x}v${x}</option>`).join('')}</select></label>
@@ -401,7 +412,7 @@ AFTER.league = () => {
       if (L && !confirm('Replace your current league?')) return;
       const n = +app.querySelector('#ls').value;
       if (S.cards.length < n) return toast(`You need ${n} players for ${n}v${n}`);
-      createLeague({ name: app.querySelector('#ln').value.trim() || 'Huck League', size: +app.querySelector('#lt').value, n, to: +app.querySelector('#lg').value, diff: app.querySelector('#ld').value, rounds: +app.querySelector('#lr').value });
+      createLeague({ name: app.querySelector('#ln').value.trim() || 'UF26 League', size: +app.querySelector('#lt').value, n, to: +app.querySelector('#lg').value, diff: app.querySelector('#ld').value, rounds: +app.querySelector('#lr').value });
       go('league', {});
     };
     const cx = app.querySelector('#cx'); if (cx) cx.onclick = () => go('league', {});

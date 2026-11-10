@@ -1,4 +1,4 @@
-// HUCK - save data (localStorage)
+// UF26 - save data (localStorage)
 import { genCard, uid } from './data.js';
 
 const KEY = 'huck_save_v1';

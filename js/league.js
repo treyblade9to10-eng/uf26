@@ -1,4 +1,4 @@
-// HUCK - leagues + seasons
+// UF26 - leagues + seasons
 import { S, save, myTeamObj } from './store.js';
 import { genTeam, STAT_KEYS, clamp, ri, refresh } from './data.js';
 import { simGame } from './sim.js';

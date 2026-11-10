@@ -1,4 +1,4 @@
-// HUCK - data: names, player cards, stars, packs, CPU teams
+// UF26 - data: names, player cards, stars, packs, CPU teams
 export function rng(seed) {
   let a = seed >>> 0;
   return function () {
@@ -20,7 +20,7 @@ const LAST = ['Hale','Brooks','Okafor','Vance','Reyes','Lindqvist','Moreau','Kim
 
 export const SKINS = ['#f3d2b3','#e8bf9a','#d9a77f','#c18a5e','#a8714a','#8a5636','#6e4127','#54301c'];
 export const HAIRC = ['#1b1210','#2e1d14','#4a2d1a','#6b4423','#a5753c','#d8b26a','#b04a24','#888888'];
-export const HAIRS = ['buzz','short','crop','curly','afro','long','bun','bald','mohawk','headband'];
+export const HAIRS = ['buzz','short','crop','curly','afro','long','bun','bald','mohawk','headband','braids','fade','short','curly','fade'];
 export const POS = { H: 'Handler', C: 'Cutter', D: 'Defender', Y: 'Hybrid' };
 export const STAT_KEYS = ['spd', 'thr', 'cat', 'def', 'jmp'];
 export const STAT_NAMES = { spd: 'SPEED', thr: 'THROW', cat: 'CATCH', def: 'DEFENSE', jmp: 'HOPS' };
@@ -56,7 +56,7 @@ export function genLook() {
   return {
     skin: ri(0, SKINS.length - 1), hair: pick(HAIRS), hairC: ri(0, HAIRC.length - 1),
     h: +(0.93 + rand() * 0.14).toFixed(2), build: +(0.9 + rand() * 0.22).toFixed(2),
-    beard: rand() < 0.22, band: rand() < 0.3 ? ri(0, 5) : -1, sleeve: rand() < 0.35,
+    beard: rand() < 0.22, band: rand() < 0.22 ? ri(0, 5) : -1, sleeve: rand() < 0.18, gloves: rand() < 0.3,
   };
 }
 

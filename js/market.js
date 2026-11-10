@@ -1,8 +1,8 @@
-// HUCK - auction house (CPU bidders, all in-game coins)
+// UF26 - auction house (CPU bidders, all in-game coins)
 import { S, save, addCards, removeCard } from './store.js';
 import { genCard, rollStars, cardValue, rand, ri, uid } from './data.js';
 
-const BUYER_NAMES = ['DiscDaddy', 'HuckMachine', 'LayoutLarry', 'SkyQueen', 'FlickWizard', 'StackAttack', 'ZoneBuster', 'HammerTime', 'PullKing', 'BidBoss', 'CallahanKid', 'GreatestEver', 'MarkMaster', 'BackhandBen', 'ForehandFi'];
+const BUYER_NAMES = ['DiscDaddy', 'DeepMachine', 'LayoutLarry', 'SkyQueen', 'FlickWizard', 'StackAttack', 'ZoneBuster', 'HammerTime', 'PullKing', 'BidBoss', 'CallahanKid', 'GreatestEver', 'MarkMaster', 'BackhandBen', 'ForehandFi'];
 const MARKET_ODDS = [14, 28, 28, 18, 10, 2];
 const MIN = 60000;
 

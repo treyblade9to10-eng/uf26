@@ -1,4 +1,4 @@
-// HUCK - match engine: rules, disc flight, AI, controls, camera
+// UF26 - match engine: rules, disc flight, AI, controls, camera
 import * as THREE from './lib/three.min.js';
 import { makeAthlete, animate, makeDisc } from './model.js';
 import { buildWorld, fieldDims, blobShadow, ring } from './field.js';
@@ -20,32 +20,32 @@ export function startMatch(opt) {
   const renderer = new THREE.WebGLRenderer({ antialias: quality === 'high', powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, quality === 'high' ? 2 : 1.25));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
-  renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.82;
   renderer.shadowMap.enabled = quality === 'high'; renderer.shadowMap.type = THREE.PCFShadowMap;
   wrap.appendChild(renderer.domElement);
   const scene = new THREE.Scene();
   const cam = new THREE.PerspectiveCamera(42, 1, 0.5, 400);
-  buildWorld(scene, D, teams[0], teams[1], quality);
+  const world = buildWorld(scene, D, teams[0], teams[1], quality, renderer);
 
   // ---------- HUD ----------
   const hud = document.createElement('div'); hud.className = 'hud'; wrap.appendChild(hud);
   hud.innerHTML = `
     <div class="bug"><div class="bt" style="--c:${teams[0].c1}"><b>${teams[0].abbr}</b><span id="s0">0</span></div>
       <div class="bmid">TO ${to}</div><div class="bt" style="--c:${teams[1].c1}"><span id="s1">0</span><b>${teams[1].abbr}</b></div></div>
-    <div class="stall" id="stall"></div>
+    <div class="stall" id="stall"></div><canvas class="mini" id="mini" width="200" height="130"></canvas><div class="ptag" id="ptag"></div>
     <div class="banner" id="banner"></div>
     <div class="tip" id="tip"></div>
     <button class="hbtn pausebtn" id="pause" aria-label="Pause"><svg viewBox="0 0 24 24"><rect x="6" y="5" width="4" height="14"/><rect x="14" y="5" width="4" height="14"/></svg></button>
     <div class="joy" id="joy"><div class="knob" id="knob"></div></div>
     <div class="acts">
-      <button class="act" id="bHuck">HUCK</button>
+      <button class="act" id="bHuck">DEEP</button>
       <button class="act" id="bSwitch">SWITCH</button>
       <button class="act big" id="bBid">BID</button>
     </div>
     <div class="pmenu" id="pmenu"><div class="pbox"><h2>PAUSED</h2>
       <button class="btn" id="pResume">RESUME</button><button class="btn ghost" id="pHelp">CONTROLS</button><button class="btn ghost" id="pQuit">QUIT GAME</button>
       <div class="help" id="help">
-        <p><b>OFFENSE</b> - you control whoever has the disc. Tap/click a teammate to throw them a lead pass, or tap open grass to throw there. Hold the tap (or hold SHIFT, or turn on HUCK) for a high deep throw. 10 second stall count, you can't run with the disc.</p>
+        <p><b>THROWING</b> - you control whoever has the disc. Tap a teammate (or open grass) to throw there. <b>Double tap</b> to throw a high floating lob over defenders. <b>Hold</b> the tap (or turn on DEEP) for a long deep throw. 10 second stall count and you can't run with the disc.</p>
         <p><b>CATCHING</b> - your receiver runs to the disc on their own. Steer with the stick / WASD, press BID (SPACE) to jump or lay out.</p>
         <p><b>DEFENSE</b> - move your defender, SWITCH (Q) jumps to whoever is closest to the disc, BID (SPACE) to jump or lay out for a block.</p>
       </div></div></div>`;
@@ -56,7 +56,7 @@ export function startMatch(opt) {
   for (let t = 0; t < 2; t++) {
     const roster = teams[t].roster.slice(0, n);
     roster.forEach((card, i) => {
-      const m = makeAthlete(card, teams[t]);
+      const m = makeAthlete(card, teams[t], { lod: quality === 'high' ? 1 : 0 });
       scene.add(m.root);
       m.root.traverse((o) => { if (o.isMesh) o.castShadow = quality === 'high'; });
       if (quality !== 'high') { const b = blobShadow(0.5); scene.add(b); m.blob = b; }
@@ -76,13 +76,15 @@ export function startMatch(opt) {
 
   // ---------- disc ----------
   const disc = { m: makeDisc(), state: 'held', holder: null, pos: V(), path: null, t: 0, tried: new Set(), lastThrower: null, intended: null, vel: V() };
-  scene.add(disc.m);
+  disc.m.scale.setScalar(1.45); scene.add(disc.m);
+  const glowTex = new THREE.CanvasTexture((() => { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'); const g = x.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, 'rgba(255,255,255,.9)'); g.addColorStop(0.4, 'rgba(255,240,200,.35)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); return c; })());
+  const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, depthWrite: false, transparent: true })); glow.scale.setScalar(1.1); scene.add(glow);
   const discShadow = blobShadow(0.25); discShadow.material.opacity = 0.7; scene.add(discShadow);
   const target = ring('#ffd84a', 0.7, 0.08); target.visible = false; scene.add(target);
   // trail
   const TRAIL = 14, trailPos = new Float32Array(TRAIL * 3);
   const trailGeo = new THREE.BufferGeometry(); trailGeo.setAttribute('position', new THREE.BufferAttribute(trailPos, 3));
-  const trail = new THREE.Line(trailGeo, new THREE.LineBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.45 })); scene.add(trail);
+  const trail = new THREE.Line(trailGeo, new THREE.LineBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.8 })); scene.add(trail);
   trail.frustumCulled = false;
 
   // ---------- state ----------
@@ -142,26 +144,27 @@ export function startMatch(opt) {
   function closestTo(list, pt) { let b = null, bd = 1e9; for (const p of list) { const d = p.pos.distanceTo(pt); if (d < bd) { bd = d; b = p; } } return b; }
 
   // ---------- throwing ----------
-  function throwRange(p, huck) { return (huck ? 26 : 16) + p.card.stats.thr / 99 * (huck ? 34 : 18); }
-  function planThrow(p, tgt, huck, leadTo) {
+  function throwRange(p, huck, lob) { return (huck ? 26 : lob ? 18 : 16) + p.card.stats.thr / 99 * (huck ? 34 : lob ? 18 : 18); }
+  function flightSpeed(p, dist, huck, lob) { const thr = p.card.stats.thr / 99; return lob ? 7 + dist * 0.11 + thr * 1.5 : huck ? 10 + dist * 0.16 + thr * 2 : 12.5 + thr * 7 + Math.min(4, dist * 0.12); }
+  function planThrow(p, tgt, huck, leadTo, lob = false) {
     const from = V(p.pos.x, 1.25, p.pos.z);
     let to = tgt.clone(); to.y = 1.15;
     const dist0 = Math.hypot(to.x - from.x, to.z - from.z);
-    const maxR = throwRange(p, huck);
+    const maxR = throwRange(p, huck, lob);
     if (dist0 > maxR) { const k = maxR / dist0; to.x = from.x + (to.x - from.x) * k; to.z = from.z + (to.z - from.z) * k; }
     const dist = Math.hypot(to.x - from.x, to.z - from.z);
     const thr = p.card.stats.thr / 99;
     // accuracy: worse for long throws, low THROW, and a close mark
     const mk = side(1 - p.t).some((d) => d.pos.distanceTo(p.pos) < 2.2) ? 1.25 : 1;
-    const err = (0.18 + dist * (0.048 - thr * 0.034)) * mk * (huck ? 1.25 : 1);
+    const err = (0.18 + dist * (0.048 - thr * 0.034)) * (lob ? 1 : mk) * (huck ? 1.25 : lob ? 0.85 : 1);
     to.x += gauss() * err; to.z += gauss() * err * 1.1;
-    const speed = huck ? 10 + dist * 0.16 + thr * 2 : 12.5 + thr * 7 + Math.min(4, dist * 0.12);
-    const dur = Math.max(0.35, dist / speed);
-    const apex = huck ? 2.6 + dist * 0.11 : 0.35 + dist * 0.035;
+    const speed = flightSpeed(p, dist, huck, lob);
+    const dur = Math.max(lob ? 0.8 : 0.35, dist / speed);
+    const apex = lob ? 3.4 + dist * 0.17 : huck ? 2.6 + dist * 0.11 : 0.35 + dist * 0.035;
     // curve: forehand/backhand bends opposite ways
     const fore = R() < 0.5;
-    const bend = (huck ? 0.06 : 0.035) * dist * (fore ? 1 : -1);
-    return { from, to, dur, apex, bend, huck, fore, dist, lead: leadTo || null };
+    const bend = (lob ? 0.012 : huck ? 0.06 : 0.035) * dist * (fore ? 1 : -1);
+    return { from, to, dur, apex, bend, huck, lob, fore: lob ? true : fore, dist, lead: leadTo || null };
   }
   function pathAt(path, u) {
     const { from, to, apex, bend } = path;
@@ -173,7 +176,7 @@ export function startMatch(opt) {
     }
     // past the target: glide + fall
     const e = (u - 1) * path.dur, sp = path.dist / path.dur;
-    const fall = path.huck ? 2.2 : 1.2;
+    const fall = path.lob ? 3.2 : path.huck ? 2.2 : 1.2;
     const glide = Math.min(e, 1.2) * sp * 0.55;
     return V(to.x + dx / L * glide, to.y - fall * e - 1.8 * e * e, to.z + dz / L * glide);
   }
@@ -201,16 +204,14 @@ export function startMatch(opt) {
     const go = Math.min(d, sp * t);
     return d > 0.01 ? r.pos.clone().addScaledVector(to, go / d) : r.pos.clone();
   }
-  function leadPass(p, r, huck) {
+  function leadPass(p, r, huck, lob = false) {
     let tgt = r.pos.clone();
     for (let i = 0; i < 3; i++) {
       const dist = Math.hypot(tgt.x - p.pos.x, tgt.z - p.pos.z);
-      const thr = p.card.stats.thr / 99;
-      const speed = huck ? 10 + dist * 0.16 + thr * 2 : 12.5 + thr * 7 + Math.min(4, dist * 0.12);
-      tgt = predictPos(r, Math.max(0.35, dist / speed) + 0.24);
+      tgt = predictPos(r, Math.max(lob ? 0.8 : 0.35, dist / flightSpeed(p, dist, huck, lob)) + 0.24);
     }
     tgt.x = clamp(tgt.x, -tot + 1.5, tot - 1.5); tgt.z = clamp(tgt.z, -W / 2 + 2.2, W / 2 - 2.2);
-    return planThrow(p, tgt, huck, r);
+    return planThrow(p, tgt, huck, r, lob);
   }
 
   // ---------- catching ----------
@@ -290,7 +291,7 @@ export function startMatch(opt) {
     pickCtrl();
   }
   function goal(p) {
-    G.score[p.t]++; p.stats.g++;
+    G.score[p.t]++; p.stats.g++; world.setScore(G.score[0], G.score[1], 'GOAL ' + shortName(p.card).toUpperCase()); world.cheer(p.t === 0 ? 3.2 : 1.5);
     if (G.assistBy && G.assistBy !== p) G.assistBy.stats.a++;
     $('s' + p.t).textContent = G.score[p.t];
     G.phase = 'goal'; G.phaseT = 0; G.scorer = p.t;
@@ -380,10 +381,10 @@ export function startMatch(opt) {
       if (Math.hypot(lt.x - h.pos.x, lt.z - h.pos.z) > throwRange(h, huck) * 0.9) continue;
       const need = Math.hypot(r.pos.x - lt.x, r.pos.z - lt.z) / (path.dur + 0.22);
       if (need > r.maxSp * 0.92) continue;
-      let open = 99;
+      let open = 99, spot = 99;
       for (const dd of side(1 - h.t)) {
         const dist = Math.hypot(dd.pos.x - lt.x, dd.pos.z - lt.z) - dd.maxSp * path.dur * 0.55;
-        open = Math.min(open, dist);
+        open = Math.min(open, dist); spot = Math.min(spot, dist);
         // lane check: defender near the throw line
         const ax = lt.x - h.pos.x, az = lt.z - h.pos.z, L2 = ax * ax + az * az || 1;
         const tt = clamp(((dd.pos.x - h.pos.x) * ax + (dd.pos.z - h.pos.z) * az) / L2, 0.15, 0.9);
@@ -396,6 +397,12 @@ export function startMatch(opt) {
       if (oob) continue;
       const score = open * 1.4 + gain * 0.12 + (inEZ ? 4 : 0) + (gain < 0 ? -1 : 0);
       opts.push({ r, path, open, score });
+      // lane blocked but receiver open: float a lob over the top
+      if (!huck && open < 2 && spot > 4 && Math.hypot(lt.x - h.pos.x, lt.z - h.pos.z) > 9) {
+        const lp = leadPass(h, r, false, true);
+        const lopen = Math.min(...side(1 - h.t).map((dd) => Math.hypot(dd.pos.x - lp.to.x, dd.pos.z - lp.to.z) - dd.maxSp * lp.dur * 0.55));
+        if (lopen > 2 && Math.abs(lp.to.z) < W / 2 - 2) opts.push({ r, path: lp, open: lopen * 0.9, score: lopen * 1.25 + gain * 0.12 + (inEZ ? 4 : 0) });
+      }
     }
     if (!opts.length) return;
     opts.sort((a, b) => b.score - a.score);
@@ -424,26 +431,46 @@ export function startMatch(opt) {
     const out = V(); return ray.ray.intersectPlane(plane, out) ? out : null;
   }
   const cv = renderer.domElement;
+  const canThrow = () => disc.state === 'held' && human(disc.holder) && G.phase === 'hold' && !G.throwPose;
   cv.addEventListener('pointerdown', (e) => { G.pDown = { x: e.clientX, y: e.clientY, t: performance.now(), shift: e.shiftKey }; });
+  cv.addEventListener('pointermove', (e) => { G.aim = e.pointerType === 'mouse' ? { x: e.clientX, y: e.clientY } : null; });
+  cv.addEventListener('pointerleave', () => { G.aim = null; });
   cv.addEventListener('pointerup', (e) => {
-    const pd = G.pDown; G.pDown = null; if (!pd || G.paused) return;
-    const h = disc.holder;
-    if (!(disc.state === 'held' && human(h) && G.phase === 'hold' && !G.throwPose)) return;
-    const pt = groundAt(e.clientX, e.clientY); if (!pt) return;
-    const huck = G.huck || pd.shift || e.shiftKey || performance.now() - pd.t > 380;
-    // snap to a teammate if the tap is near one (screen space)
-    let best = null, bd = 1e9;
+    const pd = G.pDown; G.pDown = null; if (!pd) return;
+    const now = performance.now(), x = e.clientX, y = e.clientY;
+    // second tap arrived after the throw already started winding up -> upgrade it to a lob
+    const tp = G.throwPose, lt = G.lastTap;
+    if (tp && !tp.released && human(tp.p) && lt && now - lt.t < 480 && Math.hypot(x - lt.x, y - lt.y) < 80 && !tp.path.lob) {
+      G.lastTap = null; const snap = snapTarget(lt.x, lt.y), pt = groundAt(lt.x, lt.y);
+      if (pt) { tp.path = snap ? leadPass(tp.p, snap, false, true) : planThrow(tp.p, pt, false, null, true); if (snap) tp.recv = snap; target.position.set(tp.path.to.x, 0.03, tp.path.to.z); banner('LOB', 'small', 600); }
+      return;
+    }
+    if (!canThrow()) return;
+    const pend = G.tapPend;
+    if (pend && now - pend.t < 320 && Math.hypot(x - pend.x, y - pend.y) < 80) { clearTimeout(pend.tm); G.tapPend = null; return throwAt(x, y, { lob: true }); }
+    if (G.huck || pd.shift || e.shiftKey || now - pd.t > 380) return throwAt(x, y, { deep: true });
+    // wait a moment to see if this is a double tap
+    const pt = groundAt(x, y); if (pt) { target.visible = true; target.position.set(pt.x, 0.03, pt.z); }
+    G.tapPend = { x, y, t: now, tm: setTimeout(() => { G.tapPend = null; G.lastTap = { x, y, t: now }; throwAt(x, y, {}); }, 250) };
+  });
+  function snapTarget(cx, cy) {
+    const h = disc.holder, rc = cv.getBoundingClientRect(); let best = null, bd = 1e9;
     for (const r of side(0)) {
       if (r === h) continue;
-      const sp = r.pos.clone().setY(1).project(cam), rc = cv.getBoundingClientRect();
-      const sx = (sp.x + 1) / 2 * rc.width + rc.left, sy = (1 - sp.y) / 2 * rc.height + rc.top;
-      const dd = Math.hypot(sx - e.clientX, sy - e.clientY);
+      const sp = r.pos.clone().setY(1).project(cam);
+      const dd = Math.hypot((sp.x + 1) / 2 * rc.width + rc.left - cx, (1 - sp.y) / 2 * rc.height + rc.top - cy);
       if (dd < bd) { bd = dd; best = r; }
     }
-    const snapPx = Math.max(46, cv.getBoundingClientRect().width * 0.045);
-    const path = best && bd < snapPx ? leadPass(h, best, huck) : planThrow(h, pt, huck, null);
-    doThrow(h, path, best && bd < snapPx ? best : closestTo(side(0).filter((q) => q !== h), pt));
-  });
+    return bd < Math.max(46, rc.width * 0.045) ? best : null;
+  }
+  function throwAt(cx, cy, { lob = false, deep = false }) {
+    if (!canThrow()) return;
+    const h = disc.holder, pt = groundAt(cx, cy); if (!pt) return;
+    const snap = snapTarget(cx, cy);
+    const path = snap ? leadPass(h, snap, deep, lob) : planThrow(h, pt, deep, null, lob);
+    doThrow(h, path, snap || closestTo(side(0).filter((q) => q !== h), pt));
+    if (lob) banner('LOB', 'small', 600);
+  }
   // joystick
   const joy = $('joy'), knob = $('knob');
   let joyId = null, joyC = null;
@@ -671,11 +698,12 @@ export function startMatch(opt) {
       let mode = 'run';
       if (p.mode === 'layout') mode = 'layout'; else if (p.mode === 'down') mode = 'down'; else if (p.jumpT > 0) mode = 'jump';
       else if (G.throwPose && G.throwPose.p === p) mode = 'throw';
-      else if (G.phase === 'goal') mode = p.t === G.scorer ? 'cheer' : 'idle';
+      else if (G.phase === 'goal') mode = p.t === G.scorer ? 'cheer' : 'sad';
       else if (disc.state === 'held' && p.mark === disc.holder && p.pos.distanceTo(disc.holder.pos) < 3) mode = 'mark';
       else if (disc.state === 'air' && Math.hypot(disc.pos.x - p.pos.x, disc.pos.z - p.pos.z) < 2.6 && disc.pos.y < 3.5) mode = 'reach';
       else if (p.vel.length() < 0.5) mode = 'idle';
-      animate(p.m, { mode, speed: p.vel.length(), t: G.throwPose ? G.throwPose.t : 0, forehand: G.throwPose ? G.throwPose.path.fore : false, reachY: disc.pos.y }, dt);
+      const turn = angDiff(p.prevFace ?? p.face, p.face) / Math.max(dt, 1e-3) * Math.min(1, p.vel.length() / 5); p.prevFace = p.face;
+      animate(p.m, { mode, speed: p.vel.length(), t: G.throwPose ? G.throwPose.t : 0, forehand: G.throwPose ? G.throwPose.path.fore : false, lob: G.throwPose ? G.throwPose.path.lob : false, reachY: disc.pos.y, turn }, dt);
       if (p.m.blob) p.m.blob.position.set(p.pos.x, 0.02, p.pos.z);
       p.rg.position.set(p.pos.x, 0.03, p.pos.z);
       const isC = p === G.ctrl;
@@ -684,10 +712,12 @@ export function startMatch(opt) {
       p.rg.scale.setScalar(isC ? 1.25 : 1);
     }
     // disc
-    disc.m.position.copy(disc.pos);
+    if (disc.state === 'held' && disc.holder) { const hm = disc.holder.m; hm.root.updateMatrixWorld(true); hm.handR.getWorldPosition(disc.m.position); disc.m.position.y -= 0.06; }
+    else disc.m.position.copy(disc.pos);
     disc.m.rotation.y += dt * (disc.state === 'air' ? 28 : 0);
     if (disc.state === 'air') { disc.m.rotation.z = disc.path.bend > 0 ? 0.2 : -0.2; } else disc.m.rotation.z = 0;
     discShadow.position.set(disc.pos.x, 0.025, disc.pos.z); discShadow.visible = disc.state === 'air';
+    glow.position.copy(disc.m.position); glow.visible = disc.state === 'air';
     // trail
     if (disc.state === 'air') { trailPos.copyWithin(3, 0, (TRAIL - 1) * 3); trailPos[0] = disc.pos.x; trailPos[1] = disc.pos.y; trailPos[2] = disc.pos.z; trail.visible = true; trailGeo.attributes.position.needsUpdate = true; }
     else trail.visible = false;
@@ -716,10 +746,36 @@ export function startMatch(opt) {
     const onO = G.off === 0;
     $('bHuck').style.display = onO ? '' : 'none';
     $('bSwitch').style.display = onO && disc.state === 'held' ? 'none' : '';
-    if (!G.tipDone && G.phase === 'hold' && human(disc.holder) && !G.throwPose) { tip('Tap a teammate to throw. Hold the tap for a deep huck.'); G.tipOn = true; }
+    if (!G.tipDone && G.phase === 'hold' && human(disc.holder) && !G.throwPose) { tip('Tap to throw. Double tap to lob. Hold for a deep throw.'); G.tipOn = true; }
+    // aim preview (mouse)
+    if (G.aim && canThrow() && !G.tapPend) { const pt = groundAt(G.aim.x, G.aim.y); if (pt) { target.visible = true; target.position.set(pt.x, 0.03, pt.z); } }
+    else if (canThrow() && !G.tapPend) target.visible = false;
+    drawMini(); drawTag();
     if (G.tipOn && G.phase !== 'hold') { tip(''); G.tipOn = false; G.tipDone = true; }
   }
 
+  const mini = $('mini'), mctx = mini.getContext('2d'), ptag = $('ptag');
+  let miniT = 0;
+  function drawMini() {
+    if ((miniT = (miniT + 1) % 2)) return;
+    const pw = G.portrait, w = pw ? 110 : 200, h = pw ? 170 : 130;
+    if (mini.width !== w) { mini.width = w; mini.height = h; mini.style.width = w + 'px'; mini.style.height = h + 'px'; }
+    const pad = 6, fl = tot * 2, fw = W;
+    const toM = (x, z) => pw ? [pad + (z + fw / 2) / fw * (w - pad * 2), h - pad - (x + fl / 2) / fl * (h - pad * 2)] : [pad + (x + fl / 2) / fl * (w - pad * 2), h - pad - (z + fw / 2) / fw * (h - pad * 2)];
+    mctx.clearRect(0, 0, w, h); mctx.fillStyle = 'rgba(14,20,16,.72)'; mctx.fillRect(0, 0, w, h);
+    const rect = (x1, z1, x2, z2, fill) => { const a = toM(x1, z1), b = toM(x2, z2); mctx.fillStyle = fill; mctx.fillRect(Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1])); };
+    rect(-tot, -W / 2, tot, W / 2, 'rgba(70,150,70,.55)'); rect(-tot, -W / 2, -half, W / 2, teams[0].c1 + '66'); rect(half, -W / 2, tot, W / 2, teams[1].c1 + '66');
+    for (const p of P) { const [x, y] = toM(p.pos.x, p.pos.z); mctx.beginPath(); mctx.arc(x, y, p === G.ctrl ? 4.2 : 3, 0, 7); mctx.fillStyle = p === G.ctrl ? '#ffd84a' : p.t === 0 ? '#ffffff' : teams[1].c1; mctx.fill(); if (p.t === 1) { mctx.strokeStyle = '#000'; mctx.lineWidth = 1; mctx.stroke(); } }
+    const [dx, dy] = toM(disc.pos.x, disc.pos.z); mctx.fillStyle = '#ff4d4d'; mctx.fillRect(dx - 2, dy - 2, 4, 4);
+  }
+  function drawTag() {
+    const p = G.ctrl; if (!p || G.phase === 'goal') { ptag.style.opacity = 0; return; }
+    const v = p.pos.clone(); v.y = 2.35 * p.card.look.h + p.jumpY; v.project(cam);
+    const rc = cv.getBoundingClientRect();
+    ptag.style.opacity = 1; ptag.style.transform = `translate(${(v.x + 1) / 2 * rc.width}px,${(1 - v.y) / 2 * rc.height}px) translate(-50%,-100%)`;
+    const txt = p.card.num + ' ' + p.card.last.toUpperCase();
+    if (ptag.textContent !== txt) ptag.textContent = txt;
+  }
   function resize() {
     const w = wrap.clientWidth, h = wrap.clientHeight;
     renderer.setSize(w, h, false); cam.aspect = w / Math.max(1, h);
@@ -733,7 +789,7 @@ export function startMatch(opt) {
     let dt = Math.min(0.05, (now - last) / 1000); last = now;
     if (G.paused || G.over) { renderer.render(scene, cam); return; }
     const sub = 2; for (let i = 0; i < sub && !G.over; i++) step(dt / sub);
-    updateVisuals(dt);
+    updateVisuals(dt); world.update(dt);
     renderer.render(scene, cam);
   }
 
@@ -751,7 +807,7 @@ export function startMatch(opt) {
   G.camX = -half;
   raf = requestAnimationFrame(frame);
   // test hooks
-  const api = { G, P, disc, end, step, throwTo: (i, huck) => { const h = disc.holder; const r = side(0)[i]; if (h && r && r !== h) doThrow(h, leadPass(h, r, huck), r); }, dims: D, cam, renderer };
+  const api = { G, P, disc, end, step, throwTo: (i, huck, lob) => { const h = disc.holder; const r = side(0)[i]; if (h && r && r !== h) doThrow(h, leadPass(h, r, huck, lob), r); }, throwAt, dims: D, cam, renderer, ff: (sec, until) => { for (let i = 0; i < sec * 60; i++) { step(1 / 60); if (until && until()) break; } for (let k = 0; k < 20; k++) updateVisuals(0.05); world.update(0.05); renderer.render(scene, cam); } };
   window.__huck = api;
   return api;
 }
